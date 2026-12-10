@@ -1,0 +1,30 @@
+# secrets
+.env
+secrets/
+*.key
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# local runtime data
+.qdrant-local/
+.ocr-cache/
+models_cache/
+*.log
+tools/bin/
+
+# results are committed deliberately; raw locust CSV history is not
+loadtest/results/raw/
+.fastembed-cache/
+
+# report builder
+tools/report/node_modules/
+tools/report/.cache/
+.qdrant-diag/
+evaluation/results/ci-gate/

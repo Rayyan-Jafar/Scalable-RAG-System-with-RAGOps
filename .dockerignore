@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+secrets
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+data
+docs
+evaluation
+loadtest
+experiments
+monitoring
+k8s
+tools
+*.pdf
