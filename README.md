@@ -277,7 +277,8 @@ Engineering explainers, written to be read in order:
 | 09 | [Bonus features](docs/09-bonus-features.md) | cache, hybrid, RabbitMQ, Kubernetes, tracing, CI gate, versioning |
 | | [API reference](docs/api.md) | endpoints, schemas, errors |
 | | [Dataset](docs/dataset.md) · [Questions](docs/eval-questions.md) | corpus and evaluation set |
-| | [Technical report](docs/technical-report.md) · [Word version](docs/report/Technical-Report.docx) | the submission report (blanks marked `[[FILL]]` until the runs are done) |
+| | [Technical report — submission](docs/technical-report-submission.md) · [Word version](docs/report/Technical-Report-Submission.docx) | the submitted report: measured results only, unrun measurements stated as not run |
+| | [Technical report — working copy](docs/technical-report.md) · [Word version](docs/report/Technical-Report.docx) | the same report with `[[FILL]]` blanks for results the runs produce; regenerate the submission version with `python tools/report/make_submission.py` and `SUBMIT=1 npm run build` |
 | | [Run guide](docs/run-guide.md) | step-by-step runs that produce every result in the report |
 | | [Live demo runbook](docs/demo.md) | step-by-step script for the live demonstration |
 | | [Progress log](docs/progress-log.md) | what was done, found and fixed, in order |

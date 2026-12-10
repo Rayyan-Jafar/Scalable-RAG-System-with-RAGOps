@@ -25,10 +25,12 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
-const SRC = path.join(ROOT, "docs", "technical-report.md");
+// SUBMIT=1 builds the submission version (see make_submission.py) instead of the working copy.
+const SUBMIT = process.env.SUBMIT === "1";
+const SRC = path.join(ROOT, "docs", SUBMIT ? "technical-report-submission.md" : "technical-report.md");
 const OUT_DIR = path.join(ROOT, "docs", "report");
 const FIG_DIR = path.join(OUT_DIR, "figures");
-const OUT = path.join(OUT_DIR, "Technical-Report.docx");
+const OUT = path.join(OUT_DIR, SUBMIT ? "Technical-Report-Submission.docx" : "Technical-Report.docx");
 const MERMAID_VERSION = "12.4.1";
 const MERMAID_URL = `https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.min.js`;
 const MERMAID_CACHE = path.join(HERE, ".cache", `mermaid-${MERMAID_VERSION}.min.js`);
