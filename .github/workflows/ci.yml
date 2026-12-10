@@ -1,0 +1,173 @@
+# Bonus B6 — CI/CD with an evaluation gate.
+#
+#   push / pull request : unit tests · config validation (Compose, Kubernetes, Prometheus)
+#                         · offline evaluation gate (retrieval quality + abstention gate)
+#   push to main        : + build every service image
+#   manual run          : + end-to-end evaluation against the full stack (needs the LLM_API_KEY
+#                         repository secret), optionally with Ragas LLM-judge metrics
+#
+# A pull request that lowers retrieval quality below evaluation/gate_thresholds.json fails.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: "Run the end-to-end evaluation (docker compose + real LLM)"
+        type: boolean
+        default: false
+      ragas:
+        description: "Also compute Ragas metrics in the end-to-end run (uses many LLM calls)"
+        type: boolean
+        default: false
+      limit:
+        description: "Questions in the end-to-end run (empty = all)"
+        type: string
+        default: "20"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/common/requirements-dev.txt
+      - run: pip install -r services/common/requirements-dev.txt -e services/common
+      - name: Byte-compile every Python file (syntax check)
+        run: python -m compileall -q services evaluation experiments loadtest reliability monitoring
+      - name: Unit tests
+        env: { OCR_ENGINE: none }
+        run: python -m pytest -q
+
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config (all profiles)
+        run: |
+          cp .env.example .env
+          docker compose --profile rabbitmq --profile tracing --profile tunnel config -q
+      - name: Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" --entrypoint promtool \
+            prom/prometheus:v3.16.0 check config /etc/prometheus/prometheus.yml
+      - name: Kubernetes manifests (kustomize + kubeconform)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          kubectl kustomize k8s/ > /tmp/rendered.yaml
+          ./kubeconform -strict -summary /tmp/rendered.yaml
+          # CRDs (KEDA) have no built-in schema
+          ./kubeconform -strict -summary -ignore-missing-schemas k8s/optional/
+
+  eval-gate:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            services/ingestion/requirements.txt
+            services/embedding/requirements.txt
+      - run: pip install -r services/ingestion/requirements.txt -r services/embedding/requirements.txt -e services/common
+      # Models (~150 MB) and page OCR results are cached between runs. The OCR cache key is the
+      # corpus manifest, so changing a document re-runs OCR for it.
+      - uses: actions/cache@v4
+        with:
+          path: .fastembed-cache
+          key: fastembed-bge-small-bm25-minilm-v1
+      - uses: actions/cache@v4
+        with:
+          path: .ocr-cache
+          key: ocr-${{ hashFiles('data/manifest.json') }}
+      - name: Offline evaluation gate
+        env:
+          FASTEMBED_CACHE_PATH: .fastembed-cache
+          OCR_CACHE_DIR: .ocr-cache
+        run: python evaluation/gate.py offline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-gate-summary
+          path: evaluation/results/ci-gate/summary.json
+
+  build-images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build all service images
+        run: |
+          cp .env.example .env
+          docker compose build --pull
+      # Publishing is deliberately left out: add a registry login + `docker compose push`
+      # (or docker/build-push-action) once a registry and its credentials exist.
+
+  e2e-eval:
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    needs: [tests, eval-gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the LLM secret
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::Set the LLM_API_KEY repository secret to run the end-to-end evaluation"; exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r evaluation/requirements.txt -e services/common
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          # Small runner: one replica each keeps CPU for the ingestion workers.
+          EMBEDDING_REPLICAS=1 RETRIEVAL_REPLICAS=1 GENERATION_REPLICAS=1 QUERY_API_REPLICAS=1 \
+            docker compose up --build -d
+      - name: Wait until the corpus is indexed
+        run: python evaluation/wait_for_index.py --api http://localhost:8080 --timeout 1800
+      - name: End-to-end evaluation
+        run: |
+          ARGS="--api http://localhost:8080 --name ci-e2e --workers 2"
+          if [ -n "${{ inputs.limit }}" ]; then ARGS="$ARGS --limit ${{ inputs.limit }}"; fi
+          if [ "${{ inputs.ragas }}" = "true" ]; then ARGS="$ARGS --ragas --ragas-workers 1"; fi
+          python evaluation/run_eval.py $ARGS
+      - name: Gate (end-to-end)
+        run: python evaluation/gate.py check evaluation/results/ci-e2e/summary.json --profile e2e
+      - name: Gate (Ragas)
+        if: inputs.ragas
+        run: python evaluation/gate.py check evaluation/results/ci-e2e/summary.json --profile ragas
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-eval
+          path: evaluation/results/ci-e2e/
