@@ -1,0 +1,14 @@
+{
+  "name": "ragops-report",
+  "private": true,
+  "description": "Builds docs/report/Technical-Report.docx from docs/technical-report.md (Mermaid diagrams rendered with a local Chrome/Edge).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "docx": "9.16.2",
+    "marked": "18.4.1",
+    "puppeteer-core": "26.1.0"
+  }
+}
