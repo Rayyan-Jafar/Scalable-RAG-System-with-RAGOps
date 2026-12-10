@@ -1,0 +1,332 @@
+[
+  {
+    "id": "s01",
+    "group": "answerable",
+    "top_score": 0.7533743084366064
+  },
+  {
+    "id": "s02",
+    "group": "answerable",
+    "top_score": 0.7374761739509488
+  },
+  {
+    "id": "s03",
+    "group": "answerable",
+    "top_score": 0.7878142141279231
+  },
+  {
+    "id": "s04",
+    "group": "answerable",
+    "top_score": 0.8138559878980113
+  },
+  {
+    "id": "s05",
+    "group": "answerable",
+    "top_score": 0.846792828886956
+  },
+  {
+    "id": "s06",
+    "group": "answerable",
+    "top_score": 0.8214812267014193
+  },
+  {
+    "id": "s07",
+    "group": "answerable",
+    "top_score": 0.7480226678887776
+  },
+  {
+    "id": "s08",
+    "group": "answerable",
+    "top_score": 0.7578036889211597
+  },
+  {
+    "id": "s09",
+    "group": "answerable",
+    "top_score": 0.7011763507496848
+  },
+  {
+    "id": "s10",
+    "group": "answerable",
+    "top_score": 0.7998558451766338
+  },
+  {
+    "id": "s11",
+    "group": "answerable",
+    "top_score": 0.7123627177307426
+  },
+  {
+    "id": "s12",
+    "group": "answerable",
+    "top_score": 0.777359197577487
+  },
+  {
+    "id": "s13",
+    "group": "answerable",
+    "top_score": 0.7982789823453302
+  },
+  {
+    "id": "s14",
+    "group": "answerable",
+    "top_score": 0.8015972256904715
+  },
+  {
+    "id": "s15",
+    "group": "answerable",
+    "top_score": 0.7717948342502794
+  },
+  {
+    "id": "s16",
+    "group": "answerable",
+    "top_score": 0.7756889909402214
+  },
+  {
+    "id": "s17",
+    "group": "answerable",
+    "top_score": 0.7183014887177879
+  },
+  {
+    "id": "s18",
+    "group": "answerable",
+    "top_score": 0.7873880699642687
+  },
+  {
+    "id": "s19",
+    "group": "answerable",
+    "top_score": 0.8285128747835779
+  },
+  {
+    "id": "s20",
+    "group": "answerable",
+    "top_score": 0.7584677749736093
+  },
+  {
+    "id": "s21",
+    "group": "answerable",
+    "top_score": 0.7947820082248944
+  },
+  {
+    "id": "s22",
+    "group": "answerable",
+    "top_score": 0.7680092927662809
+  },
+  {
+    "id": "c01",
+    "group": "answerable",
+    "top_score": 0.8060500626502669
+  },
+  {
+    "id": "c02",
+    "group": "answerable",
+    "top_score": 0.8281852426928749
+  },
+  {
+    "id": "c03",
+    "group": "answerable",
+    "top_score": 0.7923694565580823
+  },
+  {
+    "id": "c04",
+    "group": "answerable",
+    "top_score": 0.7913161325040977
+  },
+  {
+    "id": "c05",
+    "group": "answerable",
+    "top_score": 0.8194772332677613
+  },
+  {
+    "id": "c06",
+    "group": "answerable",
+    "top_score": 0.8039293794595018
+  },
+  {
+    "id": "c07",
+    "group": "answerable",
+    "top_score": 0.7521566285778848
+  },
+  {
+    "id": "c08",
+    "group": "answerable",
+    "top_score": 0.8054769225728341
+  },
+  {
+    "id": "c09",
+    "group": "answerable",
+    "top_score": 0.7666113075527894
+  },
+  {
+    "id": "c10",
+    "group": "answerable",
+    "top_score": 0.7878573698757813
+  },
+  {
+    "id": "c11",
+    "group": "answerable",
+    "top_score": 0.7158018755736976
+  },
+  {
+    "id": "c12",
+    "group": "answerable",
+    "top_score": 0.7288407341244962
+  },
+  {
+    "id": "c13",
+    "group": "answerable",
+    "top_score": 0.7504818733674854
+  },
+  {
+    "id": "c14",
+    "group": "answerable",
+    "top_score": 0.7698071588272771
+  },
+  {
+    "id": "x01",
+    "group": "answerable",
+    "top_score": 0.7433484253745809
+  },
+  {
+    "id": "x02",
+    "group": "answerable",
+    "top_score": 0.7911227487107858
+  },
+  {
+    "id": "x03",
+    "group": "answerable",
+    "top_score": 0.7768873315053018
+  },
+  {
+    "id": "x04",
+    "group": "answerable",
+    "top_score": 0.7275587981180915
+  },
+  {
+    "id": "x05",
+    "group": "answerable",
+    "top_score": 0.7368756846178232
+  },
+  {
+    "id": "x06",
+    "group": "answerable",
+    "top_score": 0.6814002210479089
+  },
+  {
+    "id": "x07",
+    "group": "answerable",
+    "top_score": 0.7426800876982692
+  },
+  {
+    "id": "x08",
+    "group": "answerable",
+    "top_score": 0.8189660034394334
+  },
+  {
+    "id": "x09",
+    "group": "answerable",
+    "top_score": 0.6869444255399473
+  },
+  {
+    "id": "x10",
+    "group": "answerable",
+    "top_score": 0.7038380836272841
+  },
+  {
+    "id": "x11",
+    "group": "answerable",
+    "top_score": 0.71262253979205
+  },
+  {
+    "id": "x12",
+    "group": "answerable",
+    "top_score": 0.8205169792019001
+  },
+  {
+    "id": "e01",
+    "group": "answerable",
+    "top_score": 0.6983689423368576
+  },
+  {
+    "id": "e02",
+    "group": "answerable",
+    "top_score": 0.8650007881955132
+  },
+  {
+    "id": "e03",
+    "group": "answerable",
+    "top_score": 0.7176784626869561
+  },
+  {
+    "id": "e04",
+    "group": "answerable",
+    "top_score": 0.7335280747383104
+  },
+  {
+    "id": "e05",
+    "group": "answerable",
+    "top_score": 0.7483498530140387
+  },
+  {
+    "id": "e06",
+    "group": "answerable",
+    "top_score": 0.7791423336320522
+  },
+  {
+    "id": "e07",
+    "group": "answerable",
+    "top_score": 0.8446556129760651
+  },
+  {
+    "id": "u01",
+    "group": "unanswerable",
+    "top_score": 0.7023945271376092
+  },
+  {
+    "id": "u02",
+    "group": "unanswerable",
+    "top_score": 0.7846999706045652
+  },
+  {
+    "id": "u03",
+    "group": "unanswerable",
+    "top_score": 0.6172570722605175
+  },
+  {
+    "id": "u04",
+    "group": "unanswerable",
+    "top_score": 0.620869482633596
+  },
+  {
+    "id": "u05",
+    "group": "unanswerable",
+    "top_score": 0.7121988521692365
+  },
+  {
+    "id": "u06",
+    "group": "unanswerable",
+    "top_score": 0.7819752970677804
+  },
+  {
+    "id": "i01",
+    "group": "irrelevant",
+    "top_score": 0.5035632263890535
+  },
+  {
+    "id": "i02",
+    "group": "irrelevant",
+    "top_score": 0.5437848242311578
+  },
+  {
+    "id": "i03",
+    "group": "irrelevant",
+    "top_score": 0.5005659254540938
+  },
+  {
+    "id": "i04",
+    "group": "irrelevant",
+    "top_score": 0.504676842614127
+  },
+  {
+    "id": "i05",
+    "group": "irrelevant",
+    "top_score": 0.4626197563086678
+  }
+]

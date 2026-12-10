@@ -1,0 +1,15 @@
+# Evaluation, experiments, load and fault testing (run from the host, not inside the services).
+# ragas_eval.py targets the Ragas 0.2.x API (EvaluationDataset / SingleTurnSample / evaluate);
+# 0.2.15 leaves its langchain dependencies unbounded, so the langchain stack is capped below 1.0.
+-r ../services/common/requirements-dev.txt
+ragas==0.2.15
+langchain<1.0
+langchain-core<1.0
+langchain-community<0.4
+langchain-openai<1.0
+fastembed==0.9.1          # local embeddings for Ragas answer relevancy (no embedding API needed)
+qdrant-client==1.20.0     # embedded/local Qdrant for retrieval experiments
+pypdfium2==5.15.2
+tokenizers>=0.20
+matplotlib==3.11.2
+locust==2.48.0

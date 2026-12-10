@@ -1,0 +1,79 @@
+{
+  "_comment": "Evaluation gate thresholds (bonus B6), read by evaluation/gate.py. offline = measured baseline (2026-12-09, 512/10%/hybrid/top-k 5/MIN_RELEVANCE_SCORE 0.65) minus a margin of about 2 questions (1 answerable question = 1.8 points; 1 abstention question = 9.1 points), so noise does not fail builds but a real regression does. The offline run is deterministic, so any drop is a real change. e2e/ragas = initial targets, NOT yet baseline-derived (no LLM run was possible when they were set); re-base them after the first real run.",
+  "offline": {
+    "config": {
+      "chunk_size": 512,
+      "overlap": 0.1,
+      "mode": "hybrid",
+      "top_k": 5,
+      "rerank": false,
+      "min_relevance_score": 0.65
+    },
+    "rules": {
+      "retrieval.hit_rate": {
+        "min": 0.92,
+        "why": "baseline 0.9636 (53/55) minus 2 questions"
+      },
+      "retrieval.mrr": {
+        "min": 0.79,
+        "why": "baseline 0.8264 minus ~2 first-rank losses"
+      },
+      "retrieval.source_recall": {
+        "min": 0.84,
+        "why": "baseline 0.8817 minus ~2 questions"
+      },
+      "retrieval.doc_recall": {
+        "min": 0.93,
+        "why": "baseline 0.9697 minus 2 questions"
+      },
+      "relevance_gate.correct_abstention_rate": {
+        "min": 0.54,
+        "why": "baseline 0.6364 (7/11) minus 1 question; the other 4 unanswerables score inside the answerable range and need the LLM gate"
+      },
+      "relevance_gate.false_abstention_rate": {
+        "max": 0.04,
+        "why": "baseline 0.0; allows at most 2 of 55 answerable questions refused"
+      }
+    }
+  },
+  "e2e": {
+    "rules": {
+      "n_failed": {
+        "max": 0,
+        "why": "no request may fail (429/503 are retried by the runner)"
+      },
+      "abstention.overall.correct_abstention_rate": {
+        "min": 0.8,
+        "why": "initial target: refuse unanswerable/irrelevant questions"
+      },
+      "abstention.overall.false_abstention_rate": {
+        "max": 0.15,
+        "why": "initial target: do not refuse answerable questions"
+      },
+      "citations.cites_reference_doc": {
+        "min": 0.8,
+        "why": "initial target: answers cite a reference document"
+      }
+    }
+  },
+  "ragas": {
+    "rules": {
+      "ragas.summary.faithfulness": {
+        "min": 0.75,
+        "why": "initial target: answers grounded in the retrieved passages"
+      },
+      "ragas.summary.answer_relevancy": {
+        "min": 0.7,
+        "why": "initial target"
+      },
+      "ragas.summary.context_recall": {
+        "min": 0.7,
+        "why": "initial target"
+      },
+      "ragas.summary.answer_correctness": {
+        "min": 0.5,
+        "why": "initial target: LLM-judged overlap with the reference answer"
+      }
+    }
+  }
+}
