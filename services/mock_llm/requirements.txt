@@ -1,0 +1,7 @@
+# Pinned to versions verified in the dev venv (2026-12-09). ragcommon is installed separately from services/common.
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+httpx==0.29.0
+prometheus-client==0.26.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
