@@ -1,0 +1,22 @@
+# Shared service dependencies for local development and tests (versions verified in the dev venv).
+# Install with: pip install -r services/common/requirements-dev.txt -e services/common
+fastapi==0.166.0
+uvicorn==0.56.0
+httpx==0.29.0
+prometheus-client==0.26.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+redis==8.2.0
+python-multipart==0.0.34
+pytest==9.2.0
+pytest-asyncio==1.5.0
+# Needed by the test suite (service code it imports)
+qdrant-client==1.20.0
+numpy==2.5.5
+pypdfium2==5.15.2
+tokenizers==0.23.3
+aio-pika==10.2.3
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-instrumentation-fastapi==0.67b1
+opentelemetry-instrumentation-httpx==0.67b1
