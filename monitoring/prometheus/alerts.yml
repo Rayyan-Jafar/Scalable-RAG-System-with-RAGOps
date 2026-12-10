@@ -1,0 +1,92 @@
+# Alert rules. The brief requires at least: high latency, high error rate, service unavailability.
+# Thresholds are tuned for this system: a real LLM answer takes ~1-4 s, so P95 > 8 s means
+# requests are queueing or the provider is degraded.
+
+groups:
+  - name: rag-availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"query-api|embedding|retrieval|generation|ingestion-api|ingestion-worker"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} replica {{ $labels.instance }} is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }} for 30s. Traffic is routed to the remaining replicas; check `docker compose ps {{ $labels.job }}`."
+
+      - alert: ServiceHasNoHealthyReplicas
+        expr: sum by (job) (up{job=~"query-api|embedding|retrieval|generation"}) == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "All replicas of {{ $labels.job }} are down — online pipeline unavailable"
+
+      - alert: QdrantNodeDown
+        expr: up{job="qdrant"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Qdrant node {{ $labels.instance }} is down"
+          description: "Retrieval continues from replicas (replication_factor=2) but the cluster has no redundancy left for the shards on this node."
+
+  - name: rag-latency
+    rules:
+      - alert: HighQueryLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(rag_query_duration_seconds_bucket{outcome="answered"}[2m]))) > 8
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "P95 end-to-end query latency is {{ $value | humanizeDuration }} (> 8s)"
+          description: "Check the stage breakdown panel: LLM latency/rate limiting, embedding saturation or Qdrant."
+
+      - alert: HighEmbeddingLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(rag_stage_duration_seconds_bucket{stage="embedding"}[2m]))) > 1
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "P95 query-embedding latency {{ $value | humanizeDuration }} — embedding replicas saturated? Scale `embedding`."
+
+  - name: rag-errors
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(rag_http_requests_total{service="query-api", route="/v1/query", status=~"5.."}[2m]))
+            /
+          clamp_min(sum(rate(rag_http_requests_total{service="query-api", route="/v1/query"}[2m])), 1e-9) > 0.05
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of queries are failing (> 5%)"
+
+      - alert: LLMApiFailures
+        expr: sum by (reason) (rate(rag_llm_errors_total[5m])) > 0.05
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "LLM API failing ({{ $labels.reason }}) at {{ $value | humanize }}/s"
+          description: "rate_limited = provider quota; auth = bad key; circuit_open = breaker tripped after repeated failures."
+
+      - alert: IngestionFailures
+        expr: increase(rag_ingestion_failures_total[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanize }} ingestion failure(s) ({{ $labels.reason }}) in the last 10 min"
+
+      - alert: IngestionBacklog
+        expr: sum(rag_ingestion_queue_depth) > 50
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Ingestion queue backlog of {{ $value }} jobs — scale ingestion-worker"
+
+  - name: rag-quality
+    rules:
+      - alert: HighAbstentionRate
+        expr: |
+          sum(rate(rag_queries_total{outcome="abstained"}[15m]))
+            / clamp_min(sum(rate(rag_queries_total{outcome=~"answered|abstained"}[15m])), 1e-9) > 0.5
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than half of queries are abstaining — index empty, wrong collection or threshold too strict?"

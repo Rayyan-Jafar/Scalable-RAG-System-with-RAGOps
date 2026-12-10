@@ -1,0 +1,381 @@
+# Scalable RAG System with RAGOps — full stack.
+#
+#   cp .env.example .env        # then set LLM_API_KEY (or switch to the mock LLM)
+#   docker compose up --build -d
+#
+# Scale any stateless service independently, e.g.:
+#   docker compose up -d --scale embedding=4 --scale query-api=4 --scale ingestion-worker=3
+#
+# Public entry point: http://localhost:8080 (Nginx gateway)  ·  Grafana: http://localhost:3000
+name: ragops
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app: &app
+  restart: unless-stopped
+  networks: [rag]
+  logging: *logging
+  stop_grace_period: 25s
+
+x-common-env: &common-env
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  ENVIRONMENT: ${ENVIRONMENT:-docker}
+  QDRANT_URL: http://qdrant-node1:6333
+  QDRANT_URLS: http://qdrant-node1:6333,http://qdrant-node2:6333,http://qdrant-node3:6333
+  QDRANT_COLLECTION: ${QDRANT_COLLECTION:-insurance_policies}
+  QDRANT_SHARD_NUMBER: ${QDRANT_SHARD_NUMBER:-3}
+  QDRANT_REPLICATION_FACTOR: ${QDRANT_REPLICATION_FACTOR:-2}
+  EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+  EMBEDDING_DIM: "384"
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-1.0}
+  # No auto-span (and so no traceparent header) for external https:// calls such as the LLM API.
+  OTEL_PYTHON_HTTPX_EXCLUDED_URLS: ${OTEL_PYTHON_HTTPX_EXCLUDED_URLS:-^https://}
+
+x-qdrant: &qdrant
+  image: qdrant/qdrant:${QDRANT_VERSION:-v1.20.3}
+  restart: unless-stopped
+  networks: [rag]
+  logging: *logging
+  environment:
+    QDRANT__CLUSTER__ENABLED: "true"
+    QDRANT__CLUSTER__P2P__PORT: "6335"
+    QDRANT__TELEMETRY_DISABLED: "true"
+    QDRANT__LOG_LEVEL: INFO
+  healthcheck:
+    # The Qdrant image ships without curl; bash's /dev/tcp is enough for a liveness probe.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+    start_period: 10s
+  deploy:
+    resources:
+      limits: { cpus: "1.0", memory: 1g }
+
+services:
+  # ───────────────────────────── data layer ─────────────────────────────
+  qdrant-node1:
+    <<: *qdrant
+    command: ./qdrant --uri http://qdrant-node1:6335
+    volumes: [qdrant1:/qdrant/storage]
+    ports: ["127.0.0.1:6333:6333"]   # dashboard: http://localhost:6333/dashboard
+
+  qdrant-node2:
+    <<: *qdrant
+    command: bash -c "sleep 5 && ./qdrant --bootstrap http://qdrant-node1:6335 --uri http://qdrant-node2:6335"
+    volumes: [qdrant2:/qdrant/storage]
+    depends_on: { qdrant-node1: { condition: service_healthy } }
+
+  qdrant-node3:
+    <<: *qdrant
+    command: bash -c "sleep 8 && ./qdrant --bootstrap http://qdrant-node1:6335 --uri http://qdrant-node3:6335"
+    volumes: [qdrant3:/qdrant/storage]
+    depends_on: { qdrant-node1: { condition: service_healthy } }
+
+  redis:
+    <<: *app
+    image: redis:8.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Bonus B3: start with `--profile rabbitmq` and QUEUE_BACKEND=rabbitmq (and a RABBITMQ_PASSWORD).
+  # Not a depends_on target, so the core deployment works without it; the API and workers
+  # reconnect until the broker is up.
+  rabbitmq:
+    <<: *app
+    image: rabbitmq:4-management-alpine
+    profiles: ["rabbitmq"]
+    hostname: rabbitmq          # the node name, and so the on-disk data dir, must be stable
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rag}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+      - ./monitoring/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./monitoring/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-ragops.conf:ro
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"   # management UI, localhost only
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ───────────────────────────── model / online services ─────────────────────────────
+  embedding:
+    <<: *app
+    build: { context: ., dockerfile: services/embedding/Dockerfile }
+    image: ragops/embedding:latest
+    environment:
+      <<: *common-env
+      SERVICE_NAME: embedding
+      INFERENCE_CONCURRENCY: ${EMBEDDING_INFERENCE_CONCURRENCY:-2}
+      ONNX_THREADS: ${EMBEDDING_ONNX_THREADS:-2}
+    deploy:
+      replicas: ${EMBEDDING_REPLICAS:-2}
+      resources:
+        limits: { cpus: "${EMBEDDING_CPUS:-1.0}", memory: 1500m }
+
+  retrieval:
+    <<: *app
+    build: { context: ., dockerfile: services/retrieval/Dockerfile }
+    image: ragops/retrieval:latest
+    environment:
+      <<: *common-env
+      SERVICE_NAME: retrieval
+      EMBEDDING_URL: http://embedding:8000
+    depends_on:
+      qdrant-node1: { condition: service_healthy }
+    deploy:
+      replicas: ${RETRIEVAL_REPLICAS:-2}
+      resources:
+        limits: { cpus: "0.5", memory: 512m }
+
+  generation:
+    <<: *app
+    build: { context: ., dockerfile: services/generation/Dockerfile }
+    image: ragops/generation:latest
+    environment:
+      <<: *common-env
+      SERVICE_NAME: generation
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT-low}
+      # Secret: injected from .env (git-ignored) — never baked into the image or logged.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_PRICE_INPUT_PER_MTOK: ${LLM_PRICE_INPUT_PER_MTOK:-0.075}
+      LLM_PRICE_OUTPUT_PER_MTOK: ${LLM_PRICE_OUTPUT_PER_MTOK:-0.30}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+    deploy:
+      replicas: ${GENERATION_REPLICAS:-2}
+      resources:
+        limits: { cpus: "0.5", memory: 384m }
+
+  query-api:
+    <<: *app
+    build: { context: ., dockerfile: services/query_api/Dockerfile }
+    image: ragops/query-api:latest
+    environment:
+      <<: *common-env
+      SERVICE_NAME: query-api
+      EMBEDDING_URL: http://embedding:8000
+      RETRIEVAL_URL: http://retrieval:8000
+      GENERATION_URL: http://generation:8000
+      REDIS_URL: redis://redis:6379/1
+      DEFAULT_TOP_K: ${DEFAULT_TOP_K:-5}
+      DEFAULT_MODE: ${DEFAULT_MODE:-hybrid}
+      DEFAULT_RERANK: ${DEFAULT_RERANK:-false}
+      MIN_RELEVANCE_SCORE: ${MIN_RELEVANCE_SCORE:-0.65}
+      MAX_INFLIGHT: ${MAX_INFLIGHT:-32}
+      CACHE_ENABLED: ${CACHE_ENABLED:-false}
+    depends_on:
+      redis: { condition: service_healthy }
+    deploy:
+      replicas: ${QUERY_API_REPLICAS:-2}
+      resources:
+        limits: { cpus: "0.5", memory: 384m }
+
+  mock-llm:
+    <<: *app
+    build: { context: ., dockerfile: services/mock_llm/Dockerfile }
+    image: ragops/mock-llm:latest
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MOCK_LATENCY_MEAN_S: ${MOCK_LATENCY_MEAN_S:-0.8}
+      MOCK_LATENCY_JITTER_S: ${MOCK_LATENCY_JITTER_S:-0.3}
+      MOCK_RPM: ${MOCK_RPM:-0}
+    ports: ["127.0.0.1:8090:8000"]   # fault injection: POST http://localhost:8090/admin/fault
+
+  gateway:
+    <<: *app
+    image: nginx:1.30-alpine
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports: ["${GATEWAY_PORT:-8080}:80"]
+    depends_on: [query-api, ingestion-api]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ───────────────────────────── offline pipeline ─────────────────────────────
+  ingestion-api:
+    <<: *app
+    build: { context: ., dockerfile: services/ingestion/Dockerfile }
+    image: ragops/ingestion:latest
+    environment:
+      <<: *common-env
+      SERVICE_NAME: ingestion-api
+      REDIS_URL: redis://redis:6379/0
+      CACHE_REDIS_URL: redis://redis:6379/1
+      QUEUE_BACKEND: ${QUEUE_BACKEND:-redis}
+      RABBITMQ_USER: ${RABBITMQ_USER:-rag}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}   # required only when QUEUE_BACKEND=rabbitmq
+      AUTO_SCAN_ON_START: ${AUTO_SCAN_ON_START:-true}
+      DATA_DIR: /data/raw,/data/supplementary
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - ./data/supplementary:/data/supplementary:ro
+      - uploads:/data/uploads
+      - ocr-cache:/data/ocr-cache
+    depends_on:
+      redis: { condition: service_healthy }
+      qdrant-node2: { condition: service_healthy }
+      qdrant-node3: { condition: service_healthy }
+
+  ingestion-worker:
+    <<: *app
+    # Same image as ingestion-api, different entrypoint.
+    build: { context: ., dockerfile: services/ingestion/Dockerfile }
+    image: ragops/ingestion:latest
+    command: ["uvicorn", "app.worker:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      <<: *common-env
+      SERVICE_NAME: ingestion-worker
+      REDIS_URL: redis://redis:6379/0
+      CACHE_REDIS_URL: redis://redis:6379/1
+      EMBEDDING_URL: http://embedding:8000
+      QUEUE_BACKEND: ${QUEUE_BACKEND:-redis}
+      RABBITMQ_USER: ${RABBITMQ_USER:-rag}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}   # required only when QUEUE_BACKEND=rabbitmq
+      CHUNK_SIZE: ${CHUNK_SIZE:-512}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-0.10}
+      DOCUMENT_VERSIONING: ${DOCUMENT_VERSIONING:-false}
+      KEEP_VERSIONS: ${KEEP_VERSIONS:-2}
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - ./data/supplementary:/data/supplementary:ro
+      - uploads:/data/uploads
+      - ocr-cache:/data/ocr-cache   # shared: a page OCR'd by one worker is reused by all
+    depends_on:
+      ingestion-api: { condition: service_started }
+      embedding: { condition: service_healthy }
+    deploy:
+      replicas: ${INGESTION_WORKERS:-2}
+      resources:
+        limits: { cpus: "0.5", memory: 512m }
+
+  # ───────────────────────────── observability (independent deployment) ─────────────────────────────
+  prometheus:
+    <<: *app
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+
+  alertmanager:
+    <<: *app
+    image: prom/alertmanager:v0.35.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
+    ports: ["127.0.0.1:9093:9093"]
+
+  loki:
+    <<: *app
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki:/loki
+    ports: ["127.0.0.1:3100:3100"]
+
+  alloy:
+    <<: *app
+    image: grafana/alloy:v1.22.0
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  cadvisor:
+    <<: *app
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=10s", "--store_container_labels=true",
+              "--disable_metrics=disk,diskIO,tcp,udp,percpu,sched,process,hugetlb,referenced_memory,cpu_topology,resctrl"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    devices: ["/dev/kmsg"]
+
+  redis-exporter:
+    <<: *app
+    image: oliver006/redis_exporter:v1.99.0
+    environment: { REDIS_ADDR: "redis://redis:6379" }
+    depends_on: [redis]
+
+  grafana:
+    <<: *app
+    image: grafana/grafana:13.3.3
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      # Read-only anonymous access so the dashboards can be shared as a live URL.
+      GF_AUTH_ANONYMOUS_ENABLED: ${GRAFANA_ANONYMOUS:-true}
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/rag-overview.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["${GRAFANA_PORT:-3000}:3000"]
+    depends_on: [prometheus, loki]
+
+  # Bonus B5: trace store. `docker compose --profile tracing up -d` with
+  # OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318. Traces live in /tmp inside the container:
+  # demo data, lost on restart (no root-owned volume needed for the non-root Tempo user).
+  tempo:
+    <<: *app
+    image: grafana/tempo:2.10.10
+    profiles: ["tracing"]
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - ./monitoring/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+
+  # Optional public "live URL" for Grafana through a Cloudflare quick tunnel (no account needed):
+  #   docker compose --profile tunnel up -d tunnel && docker compose logs tunnel | grep trycloudflare
+  tunnel:
+    <<: *app
+    image: cloudflare/cloudflared:2026.12.0
+    command: ["tunnel", "--no-autoupdate", "--url", "http://grafana:3000"]
+    profiles: ["tunnel"]
+    depends_on: [grafana]
+
+networks:
+  rag:
+    name: ragops-net
+
+volumes:
+  rabbitmq:
+  qdrant1:
+  qdrant2:
+  qdrant3:
+  redis:
+  uploads:
+  ocr-cache:
+  prometheus:
+  loki:
+  grafana:

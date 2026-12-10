@@ -1,0 +1,27 @@
+# Alertmanager routing. Alerts are visible in the Alertmanager UI (http://localhost:9093)
+# and in Grafana (Alertmanager datasource). To get notifications, add a receiver below
+# (Slack/e-mail/webhook) — keep webhook URLs and passwords in secrets, not in this file.
+
+route:
+  receiver: default
+  group_by: ["alertname", "job"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: default
+      repeat_interval: 15m
+
+receivers:
+  - name: default
+    # Example (uncomment and point at your endpoint):
+    # webhook_configs:
+    #   - url: http://my-alert-sink:8080/alerts
+    #     send_resolved: true
+
+inhibit_rules:
+  # If no replica of a service is up, don't also page for each individual replica.
+  - source_matchers: [alertname="ServiceHasNoHealthyReplicas"]
+    target_matchers: [alertname="ServiceDown"]
+    equal: ["job"]

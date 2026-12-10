@@ -1,0 +1,62 @@
+# Prometheus scrape configuration.
+#
+# Scaled services are discovered with DNS service discovery: Docker's DNS returns one A
+# record per replica for a service name, so `--scale embedding=4` shows up as four targets
+# within `refresh_interval` without touching this file.
+
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 10s
+  external_labels:
+    stack: ragops
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: query-api
+    dns_sd_configs: [{ names: ["query-api"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: embedding
+    dns_sd_configs: [{ names: ["embedding"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: retrieval
+    dns_sd_configs: [{ names: ["retrieval"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: generation
+    dns_sd_configs: [{ names: ["generation"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: ingestion-api
+    dns_sd_configs: [{ names: ["ingestion-api"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: ingestion-worker
+    dns_sd_configs: [{ names: ["ingestion-worker"], type: A, port: 8000, refresh_interval: 10s }]
+  - job_name: mock-llm
+    dns_sd_configs: [{ names: ["mock-llm"], type: A, port: 8000, refresh_interval: 30s }]
+
+  # Qdrant exposes Prometheus metrics natively on its REST port.
+  - job_name: qdrant
+    static_configs:
+      - targets: ["qdrant-node1:6333", "qdrant-node2:6333", "qdrant-node3:6333"]
+
+  - job_name: cadvisor
+    scrape_interval: 10s
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+    metric_relabel_configs:
+      # keep only containers of this compose project
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: ragops|
+        action: keep
+
+  - job_name: redis
+    static_configs: [{ targets: ["redis-exporter:9121"] }]
+
+  - job_name: rabbitmq
+    static_configs: [{ targets: ["rabbitmq:15692"] }]
+
+  - job_name: tempo
+    static_configs: [{ targets: ["tempo:3200"] }]
+
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
