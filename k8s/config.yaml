@@ -1,0 +1,26 @@
+# Settings shared by every service (the Compose `x-common-env` block). No secrets here.
+# The LLM API key is NOT in this repository. Create the secret yourself:
+#   kubectl -n ragops create secret generic rag-secrets --from-literal=llm-api-key=<your key>
+# Deployments reference it with optional: true, so the stack starts without it (use the mock
+# LLM, see generation.yaml) and picks the key up on the next rollout.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+data:
+  LOG_LEVEL: INFO
+  ENVIRONMENT: k8s
+  QDRANT_URL: http://qdrant:6333
+  QDRANT_URLS: http://qdrant-0.qdrant-headless:6333,http://qdrant-1.qdrant-headless:6333,http://qdrant-2.qdrant-headless:6333
+  QDRANT_COLLECTION: insurance_policies
+  QDRANT_SHARD_NUMBER: "3"
+  QDRANT_REPLICATION_FACTOR: "2"
+  EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+  EMBEDDING_DIM: "384"
+  # Internal services are headless (see the Service objects): DNS returns pod IPs and
+  # ragcommon's client balances across them and ejects failing pods.
+  EMBEDDING_URL: http://embedding:8000
+  RETRIEVAL_URL: http://retrieval:8000
+  GENERATION_URL: http://generation:8000
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  OTEL_PYTHON_HTTPX_EXCLUDED_URLS: "^https://"

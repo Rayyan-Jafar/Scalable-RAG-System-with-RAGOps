@@ -1,0 +1,119 @@
+# Offline pipeline: ingestion-api (uploads, job status) and ingestion-worker (parse/OCR/chunk/embed/upsert).
+# Both mount one volume at /data:
+#   /data/raw, /data/supplementary  the corpus (copy it in once, see docs/09-bonus-features.md B4)
+#   /data/uploads                   files uploaded through the API, read by the workers
+#   /data/ocr-cache                 page OCR results shared by all workers
+# Several pods mount it, so it must be ReadWriteMany (NFS, CephFS, EFS, Azure Files ...). On a
+# single-node cluster (kind, minikube, Docker Desktop) ReadWriteOnce also works, because all
+# pods run on that one node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-data
+spec:
+  accessModes: [ReadWriteMany]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion-api
+spec:
+  selector: { app: ingestion-api }
+  ports:
+    - { name: http, port: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ingestion-api }
+  template:
+    metadata:
+      labels: { app: ingestion-api }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8000", prometheus.io/path: /metrics }
+    spec:
+      securityContext: { fsGroup: 10001 }   # the image runs as uid 10001; make the volume writable
+      containers:
+        - name: ingestion-api
+          image: ragops/ingestion:latest
+          imagePullPolicy: IfNotPresent
+          envFrom: [{ configMapRef: { name: rag-config } }]
+          env:
+            - { name: SERVICE_NAME, value: ingestion-api }
+            - { name: REDIS_URL, value: "redis://redis:6379/0" }
+            - { name: CACHE_REDIS_URL, value: "redis://redis:6379/1" }
+            - { name: QUEUE_BACKEND, value: redis }
+            - { name: AUTO_SCAN_ON_START, value: "true" }
+            - { name: DATA_DIR, value: "/data/raw,/data/supplementary" }
+            - { name: UPLOAD_DIR, value: /data/uploads }
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-worker
+spec:
+  replicas: 2   # initial size; the HPA (or the optional KEDA ScaledObject) owns it afterwards
+  selector:
+    matchLabels: { app: ingestion-worker }
+  template:
+    metadata:
+      labels: { app: ingestion-worker }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8000", prometheus.io/path: /metrics }
+    spec:
+      securityContext: { fsGroup: 10001 }
+      # A job in progress is finished or handed back within this window; the reliable queue
+      # re-delivers anything left unfinished, so a killed pod loses no document.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: ingestion-worker
+          image: ragops/ingestion:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.worker:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+          envFrom: [{ configMapRef: { name: rag-config } }]
+          env:
+            - { name: SERVICE_NAME, value: ingestion-worker }
+            - { name: REDIS_URL, value: "redis://redis:6379/0" }
+            - { name: CACHE_REDIS_URL, value: "redis://redis:6379/1" }
+            - { name: QUEUE_BACKEND, value: redis }
+            - { name: CHUNK_SIZE, value: "512" }
+            - { name: CHUNK_OVERLAP, value: "0.10" }
+            - { name: DOCUMENT_VERSIONING, value: "false" }
+            # Pod names change on every restart, so a deleted pod never recovers its own
+            # in-flight jobs; live workers requeue them once its heartbeat key expires (30 s).
+            - name: WORKER_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 500m, memory: 384Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rag-data }

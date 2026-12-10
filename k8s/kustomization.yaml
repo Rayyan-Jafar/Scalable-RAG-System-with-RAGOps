@@ -1,0 +1,22 @@
+# Bonus B4 — Kubernetes deployment with autoscaling.
+#   kubectl apply -k k8s/
+# Prerequisites and walkthrough: docs/09-bonus-features.md (B4).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ragops
+resources:
+  - namespace.yaml
+  - config.yaml
+  - qdrant.yaml
+  - redis.yaml
+  - embedding.yaml
+  - retrieval.yaml
+  - generation.yaml
+  - query-api.yaml
+  - ingestion.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - ingress.yaml
+labels:
+  - pairs: { app.kubernetes.io/part-of: ragops }
+    includeSelectors: false

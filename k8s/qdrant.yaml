@@ -1,0 +1,80 @@
+# 3-node Qdrant cluster (Raft). Pod 0 starts the cluster; pods 1..n bootstrap from it.
+# OrderedReady (the default) starts them one by one, like the Compose depends_on chain.
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-headless
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true   # peers must resolve each other before they are ready
+  selector: { app: qdrant }
+  ports:
+    - { name: http, port: 6333 }
+    - { name: grpc, port: 6334 }
+    - { name: p2p, port: 6335 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant
+spec:
+  selector: { app: qdrant }
+  ports:
+    - { name: http, port: 6333 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+spec:
+  serviceName: qdrant-headless
+  replicas: 3
+  selector:
+    matchLabels: { app: qdrant }
+  template:
+    metadata:
+      labels: { app: qdrant }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "6333", prometheus.io/path: /metrics }
+    spec:
+      affinity:
+        podAntiAffinity:   # spread nodes over machines when the cluster has several
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: { matchLabels: { app: qdrant } }
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.20.3
+          command: ["bash", "-c"]
+          args:
+            - |
+              ORD="${HOSTNAME##*-}"
+              SELF="http://${HOSTNAME}.qdrant-headless:6335"
+              if [ "$ORD" = "0" ]; then exec ./qdrant --uri "$SELF"; fi
+              exec ./qdrant --bootstrap "http://qdrant-0.qdrant-headless:6335" --uri "$SELF"
+          env:
+            - { name: QDRANT__CLUSTER__ENABLED, value: "true" }
+            - { name: QDRANT__CLUSTER__P2P__PORT, value: "6335" }
+            - { name: QDRANT__TELEMETRY_DISABLED, value: "true" }
+          ports:
+            - { name: http, containerPort: 6333 }
+            - { name: grpc, containerPort: 6334 }
+            - { name: p2p, containerPort: 6335 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 6333 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /livez, port: 6333 }
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          volumeMounts:
+            - { name: storage, mountPath: /qdrant/storage }
+  volumeClaimTemplates:
+    - metadata: { name: storage }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }

@@ -1,0 +1,39 @@
+# Optional: mock LLM for load tests without an API key or provider rate limits.
+#   kubectl apply -f k8s/optional/mock-llm.yaml
+#   kubectl -n ragops set env deploy/generation LLM_PROVIDER=mock LLM_BASE_URL=http://mock-llm:8000/v1 \
+#       LLM_MODEL=mock-llm LLM_REASONING_EFFORT=
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-llm
+  namespace: ragops
+spec:
+  selector: { app: mock-llm }
+  ports:
+    - { name: http, port: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-llm
+  namespace: ragops
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-llm }
+  template:
+    metadata:
+      labels: { app: mock-llm }
+    spec:
+      containers:
+        - name: mock-llm
+          image: ragops/mock-llm:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: SERVICE_NAME, value: mock-llm }
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }

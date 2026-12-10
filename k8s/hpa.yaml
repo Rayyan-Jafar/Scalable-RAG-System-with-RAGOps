@@ -1,0 +1,111 @@
+# Bonus B4: autoscaling. Needs metrics-server (kubectl top must work).
+# Targets come from the Compose load tests: embedding is CPU-bound and saturates first.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: embedding
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: embedding }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0        # react to a burst immediately
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300      # don't flap: wait 5 min of low load before removing pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: retrieval
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: retrieval }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0        # react to a burst immediately
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300      # don't flap: wait 5 min of low load before removing pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: query-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: query-api }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0        # react to a burst immediately
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300      # don't flap: wait 5 min of low load before removing pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+# generation mostly waits on the LLM, so CPU is a weak signal for it; in-flight requests
+# (rag_http_in_flight via prometheus-adapter) would be better. More pods never raise the
+# provider's rate limit.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: generation
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: generation }
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0        # react to a burst immediately
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300      # don't flap: wait 5 min of low load before removing pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+# CPU fallback for the workers. Scaling on queue depth is better: optional/keda-worker.yaml.
+# Do not apply both (two controllers would fight over the replica count).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ingestion-worker
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ingestion-worker }
+  minReplicas: 1
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 60 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0        # react to a burst immediately
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown:
+      stabilizationWindowSeconds: 300      # don't flap: wait 5 min of low load before removing pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]

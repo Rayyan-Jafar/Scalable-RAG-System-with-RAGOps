@@ -1,0 +1,20 @@
+# Public entry point (the Compose Nginx gateway). Assumes the ingress-nginx controller.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ragops
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 50m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    # Per-client rate limit, like limit_req in gateway/nginx.conf
+    nginx.ingress.kubernetes.io/limit-rps: "200"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "2"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - { path: /v1, pathType: Prefix, backend: { service: { name: query-api, port: { number: 8000 } } } }
+          - { path: /docs, pathType: Prefix, backend: { service: { name: query-api, port: { number: 8000 } } } }
+          - { path: /openapi.json, pathType: Exact, backend: { service: { name: query-api, port: { number: 8000 } } } }
+          - { path: /ingest, pathType: Prefix, backend: { service: { name: ingestion-api, port: { number: 8000 } } } }

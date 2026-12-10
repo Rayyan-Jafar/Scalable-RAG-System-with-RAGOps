@@ -1,0 +1,46 @@
+# Node drains and cluster upgrades evict at most this many pods at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: embedding
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: embedding }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: retrieval
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: retrieval }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: generation
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: generation }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: query-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: query-api }
+---
+# Qdrant: replication factor 2 tolerates one node down, so evict one at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: qdrant
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: qdrant }
