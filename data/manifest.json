@@ -1,0 +1,68 @@
+{
+  "snapshot_date": "2026-12-09",
+  "files": [
+    {
+      "path": "data/raw/Domestic-Air-Travel-Policy-Wording.pdf",
+      "source_url": "https://ublinsurers.com/media/policy-wordings/Domestic-Air-Travel-Policy-Wording.pdf",
+      "bytes": 5802541,
+      "pages": 19,
+      "sha256": "ae80d89e9b74db65e7a071025f62f9300f9fcad3274ed324b424840af0f52413"
+    },
+    {
+      "path": "data/raw/Home-Insurance-Policy-Wording.pdf",
+      "source_url": "https://ublinsurers.com/media/policy-wordings/Home-Insurance-Policy-Wording.pdf",
+      "bytes": 2401417,
+      "pages": 14,
+      "sha256": "8d2a051fcdd9761e7e63652d6b16740b026e6217d477a2b9cc94dfac2b6375f3"
+    },
+    {
+      "path": "data/raw/Motor-Insurance-Policy-Wording.pdf",
+      "source_url": "https://ublinsurers.com/media/policy-wordings/Motor-Insurance-Policy-Wording.pdf",
+      "bytes": 1072513,
+      "pages": 3,
+      "sha256": "3b9719692ad6295ce6b69f67fcb2b63057975bb354e5508c28015323e751f660"
+    },
+    {
+      "path": "data/raw/Personal-Accident-Insurance-Policy-Wording.pdf",
+      "source_url": "https://ublinsurers.com/media/policy-wordings/Personal-Accident-Insurance-Policy-Wording.pdf",
+      "bytes": 546289,
+      "pages": 3,
+      "sha256": "3f9e8ee930dad928b48894b258f801da8a1fd67f9fdee281f2749f1b0d77d54d"
+    },
+    {
+      "path": "data/raw/Policy-Wording-ScheduleEx.-Countries.pdf",
+      "source_url": "https://ublinsurers.com/media/policy-wordings/Policy-Wording-ScheduleEx.-Countries.pdf",
+      "bytes": 860993,
+      "pages": 23,
+      "sha256": "cdc020b0c31acdd9fee680f6cd986eac1fb958dc4a6dcedf0549f0f70a7a0880"
+    },
+    {
+      "path": "data/supplementary/Health-Claim-Procedure.pdf",
+      "source_url": "https://ublinsurers.com/media/claim-procedures/Health-Claim-Procedure.pdf",
+      "bytes": 95166,
+      "pages": 1,
+      "sha256": "987200ee5862658cc4a2396026114dcc34c10f573f0ac9607286cb74483a2328"
+    },
+    {
+      "path": "data/supplementary/Motor-Claims-Procedure.pdf",
+      "source_url": "https://ublinsurers.com/media/claim-procedures/Motor-Claims-Procedure.pdf",
+      "bytes": 165713,
+      "pages": 3,
+      "sha256": "8454d09996fcd19f61d7f1a7ded62a21a78c49640189b18e5a5b197ad1f2aac3"
+    },
+    {
+      "path": "data/supplementary/Non-Motor-Claims-Procedure.pdf",
+      "source_url": "https://ublinsurers.com/media/claim-procedures/Non-Motor-Claims-Procedure.pdf",
+      "bytes": 202464,
+      "pages": 4,
+      "sha256": "10ca3da70238a7d8f94654d470bfb7d594c8c823d3918e76bef9e78b4bd61a05"
+    },
+    {
+      "path": "data/supplementary/Travel-Claims-Procedure.pdf",
+      "source_url": "https://ublinsurers.com/media/claim-procedures/Travel-Claims-Procedure.pdf",
+      "bytes": 135101,
+      "pages": 1,
+      "sha256": "7cfce8ffa977454cb6f929d442c8766c60185255741bc77630e021d13bc466b2"
+    }
+  ]
+}
